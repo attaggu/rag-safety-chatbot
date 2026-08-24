@@ -92,6 +92,22 @@ OpenAI Embedding      BM25 키워드 점수            │
 - **근거 기반 답변**: 시스템 프롬프트에서 "제공된 사례에 없으면 모른다고 답하라"고 명시하여 환각(hallucination) 최소화
 - **실제 공공데이터 기반**: 국토안전관리원 공식 통계 데이터의 철도/교량/터널 사고 1,594건으로 구성
 
+## 데이터 증분 업데이트
+
+전체 인덱스를 처음부터 다시 만들지 않고, **새 문서만 임베딩해서 기존 인덱스에 이어붙이는** 스크립트입니다
+([add_documents.py](src/add_documents.py)). 기존 `build_index.py`/`rag.py`는 수정하지 않고 별도 스크립트로 분리했습니다.
+
+```bash
+# 사고사례 형식(공정/사고유형/내용/원인/재발방지대책) JSON을 그대로 추가
+python src/add_documents.py case data/new_cases.json
+
+# 긴 문서(기사, 지침서 등)는 청킹(chunk_size=500자, overlap=100자)해서 추가
+python src/add_documents.py article data/article.txt --title "드론 교량점검 안전수칙"
+```
+
+신규 문서 1~2건 추가 시 기존 1,594건을 재임베딩하지 않고 신규분만 API 호출하도록 구현했습니다
+(1,594건 → 1,597건 추가 테스트 시 신규 3건만 임베딩 호출 발생, 검색 결과에도 정상 반영 확인).
+
 ## 실행 방법
 
 ```bash
