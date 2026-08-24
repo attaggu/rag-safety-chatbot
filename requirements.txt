@@ -1,0 +1,7 @@
+openai>=1.30.0
+numpy
+pandas
+python-dotenv
+streamlit
+rank_bm25
+kiwipiepy
