@@ -4,6 +4,7 @@ __pycache__/
 *.pyc
 data/index.npz
 data/bm25_corpus.json
+data/chroma_db/
 data/raw/
 .DS_Store
 data/.DS_Store

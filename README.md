@@ -74,6 +74,35 @@ combined = alpha * normalize(cosine_scores) + (1 - alpha) * normalize(bm25_score
 버전은 `--mode advanced`로 남겨둬서 "시도했지만 채택하지 않은" 결과도 그대로 확인할 수 있게
 했습니다.
 
+## 3차 개선: 벡터DB(Chroma) 도입
+
+지금까지는 numpy 배열에 벡터를 저장하고 전수 비교(brute-force)하는 방식으로 직접 구현했는데,
+실제 벡터DB 제품을 다뤄보기 위해 [Chroma](https://www.trychroma.com/)로 벡터 검색 부분을
+교체한 버전을 별도로 추가했습니다 ([build_index_chroma.py](src/build_index_chroma.py),
+[rag_chroma.py](src/rag_chroma.py)). 기존 `build_index.py`/`rag.py`는 수정하지 않았습니다.
+
+BM25와 결합하는 하이브리드 방식은 그대로 유지하고, **벡터 검색 엔진만 numpy → Chroma로
+교체**해서 순수하게 벡터DB 도입 효과만 비교할 수 있게 했습니다.
+
+### 처음엔 오히려 성능이 떨어졌습니다
+
+| 방법 | Recall@3 | Recall@5 | MRR |
+|---|---|---|---|
+| numpy 하이브리드 (기존) | 57.5% | 65.0% | 0.532 |
+| Chroma 하이브리드 (후보 50건 제한) | 42.5% | 50.0% | 0.380 |
+| Chroma 하이브리드 (후보 전체 1,594건) | 57.5% | 65.0% | 0.520 |
+
+**원인**: numpy 버전은 전체 1,594건에 대해 벡터 점수와 BM25 점수를 동시에 계산해서 합치지만,
+Chroma는 벡터 유사도 기준으로 **먼저 상위 N건을 추려온 뒤에야** BM25를 적용해요. 후보를 50건으로
+제한하면, 벡터 점수는 낮지만 BM25 점수가 높아서 원래는 하이브리드 점수로 살아남았을 문서가
+애초에 후보군에서 배제돼 버립니다. 후보를 전체 코퍼스로 넓히니 numpy 버전과 거의 동일한
+성능으로 회복됐습니다.
+
+**실무적 의미**: 지금 데이터(1,594건)는 작아서 "후보를 전체로 넓히는" 임시방편이 통하지만,
+데이터가 수백만 건 규모라면 이 방법 자체가 불가능해집니다. 이 경우 점수를 직접 합산하는
+대신, 각 검색 시스템의 상위 N개 **순위(rank)**를 기준으로 융합하는 RRF(Reciprocal Rank
+Fusion) 같은 방식이 필요합니다 — 이건 향후 개선 방향으로 남겨뒀습니다.
+
 ## 데이터
 
 [공공데이터포털 - 국토안전관리원_건설안전사고사례](https://www.data.go.kr/data/15108262/fileData.do) (2025.06.30 기준, 37,196건)
@@ -159,11 +188,17 @@ python src/evaluate.py --mode baseline # 벡터 검색만 사용한 성능 측�
 python src/evaluate.py --mode hybrid   # 하이브리드 검색 성능 측정
 python src/evaluate.py --mode reranked # 하이브리드 + 재정렬 (실제 챗봇이 쓰는 조합)
 python src/evaluate.py --mode advanced # 하이브리드 + 쿼리 확장 + 재정렬 (채택 안 함, 비교용)
+
+# 벡터DB(Chroma) 버전 (선택)
+python src/build_index_chroma.py       # Chroma 컬렉션 생성
+python src/evaluate_chroma.py          # Chroma + BM25 하이브리드 성능 측정
 ```
 
 ## 향후 개선 방향
 
 - 재정렬을 LLM 직접 호출 대신 전용 재정렬 모델(Cohere Rerank 등)로 교체해 비용/속도 최적화
 - 쿼리 확장이 왜 손해였는지 더 세밀히 분석 (Top-15 후보군 구성 단계에서 정답 이탈률 직접 측정)
+- Chroma 하이브리드에서 전체 코퍼스를 후보로 쓰는 대신, RRF(Reciprocal Rank Fusion)로 융합
+  방식을 바꿔서 대규모 데이터에서도 통하는 구조로 개선
 - 설계문서 입력 시 위험요소를 자동 추출하는 에이전트형 워크플로우로 확장 →
   [hazard-extraction-agent](../hazard-extraction-agent) 프로젝트로 실제로 진행함
