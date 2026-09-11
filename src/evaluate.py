@@ -62,14 +62,26 @@ def run(retrieve_fn, label: str):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["baseline", "hybrid"], default="baseline")
+    parser.add_argument(
+        "--mode",
+        choices=["baseline", "hybrid", "reranked", "advanced"],
+        default="baseline",
+    )
     args = parser.parse_args()
 
     if args.mode == "baseline":
         from rag import retrieve
 
         run(retrieve, "베이스라인 (순수 벡터 검색)")
-    else:
+    elif args.mode == "hybrid":
         from rag import retrieve_hybrid
 
         run(retrieve_hybrid, "하이브리드 검색 (벡터 + BM25)")
+    elif args.mode == "reranked":
+        from rag import retrieve_reranked
+
+        run(retrieve_reranked, "하이브리드 + LLM 재정렬 (쿼리 확장 없음)")
+    else:
+        from rag import retrieve_advanced
+
+        run(retrieve_advanced, "쿼리 확장 + 하이브리드 + LLM 재정렬")
